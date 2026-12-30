@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Museum Digital Kita</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Playfair Display & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #1e1318;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-serif-romantic { font-family: 'Playfair Display', Georgia, serif; }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      touch-action: none; cursor: grab;
+    }
+    #canvas-container:active { cursor: grabbing; }
+
+    /* Glassmorphism HUD */
+    .glass-pill {
+      background: rgba(34, 24, 22, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fffaf5;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .glass-card {
+      background: rgba(24, 17, 16, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 214, 224, 0.22);
+      color: #fdf6f0;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Joystick Virtual */
+    #joystick-zone {
+      position: fixed; left: 20px; bottom: 64px;
+      width: 112px; height: 112px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      backdrop-filter: blur(4px);
+      touch-action: none;
+      z-index: 30;
+    }
+    #joystick-knob {
+      position: absolute; left: 50%; top: 50%;
+      width: 44px; height: 44px;
+      margin-left: -22px; margin-top: -22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #f2d5de);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      pointer-events: none;
+      transition: transform 0.05s linear;
+    }
+
+    /* Animasi Confetti Hati */
+    .heart-particle {
+      position: fixed; pointer-events: none; z-index: 100;
+      font-size: 20px;
+      animation: floatUpFade 2.6s ease-out forwards;
+    }
+    @keyframes floatUpFade {
+      0% { opacity: 1; transform: translateY(0) scale(0.8) rotate(0deg); }
+      100% { opacity: 0; transform: translateY(-220px) scale(1.4) rotate(25deg); }
+    }
+
+    /* Animasi Fade In */
+    .fade-in { animation: fadeIn 0.45s ease forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Tombol Berdiri Glow */
+    .btn-stand {
+      background: linear-gradient(135deg, #f7d09c 0%, #f19cb4 100%);
+      color: #2b141a;
+      box-shadow: 0 8px 25px rgba(241, 156, 180, 0.45);
+    }
+
+    /* Scrollbar halus untuk modal buket di layar kecil */
+    .nice-scroll::-webkit-scrollbar { width: 5px; }
+    .nice-scroll::-webkit-scrollbar-thumb { background: rgba(216, 112, 147, 0.4); border-radius: 99px; }
+  </style>
+<style>#photo-modal{max-height:70vh;overflow-y:auto}#photo-modal-desc{white-space:pre-line}</style>
+</head>
+<body>
+
+  <!-- Container Three.js -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD -->
+  <div class="fixed top-4 left-4 right-4 flex items-start justify-between z-40 pointer-events-none">
+    <!-- Kiri Atas: Bagikan -->
+    <button id="btn-share" class="glass-pill pointer-events-auto px-4 py-2 rounded-full text-xs sm:text-sm font-medium flex items-center gap-1.5 hover:bg-black/60 transition active:scale-95">
+      <span>↗</span><span>Bagikan</span>
+    </button>
+
+    <!-- Kanan Atas: Musik & Peta -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <button id="btn-music" class="glass-pill px-4 py-2 rounded-full text-xs sm:text-sm font-medium flex items-center gap-1.5 hover:bg-black/60 transition active:scale-95">
+        <span>♪</span><span id="music-label">Musik: mati</span>
+      </button>
+      <button id="btn-map" class="glass-pill px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium hover:bg-black/60 transition active:scale-95">
+        Peta
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Status Banner Atas (seperti contoh) -->
+  <div id="top-banner" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-center px-4 w-full max-w-md transition-opacity duration-500 opacity-0">
+    <p id="top-banner-text" class="font-serif-romantic text-white text-lg sm:text-xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)] tracking-wide"></p>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-[90] glass-card px-5 py-2.5 rounded-full text-xs sm:text-sm text-center pointer-events-none transition-all duration-300 opacity-0 -translate-y-2">
+    Notifikasi
+  </div>
+
+  <!-- Petunjuk Kontrol Bawah (Muncul saat eksplorasi) -->
+  <div id="control-hint" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 glass-pill px-4 py-1.5 rounded-full text-[11px] sm:text-xs whitespace-nowrap pointer-events-none transition-opacity duration-300">
+    Kiri: jalan · Kanan: lihat · Ketuk foto
+  </div>
+
+  <!-- Prompt Kontekstual (Buka Kotak / Masuk Ruang Imersif / Duduk / Buket) -->
+  <button id="action-prompt" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 z-35 glass-pill px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium text-pink-100 border-pink-200/40 hover:scale-105 active:scale-95 transition fade-in">
+    Ketuk untuk berinteraksi
+  </button>
+
+  <!-- Joystick Virtual (Mobile & Desktop) -->
+  <div id="joystick-zone" title="Geser untuk berjalan">
+    <div id="joystick-knob"></div>
+  </div>
+
+  <!-- Modal Detail Foto Kenangan (Bawah Layar) -->
+  <div id="photo-modal" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 w-[92%] max-w-md z-50 glass-card rounded-2xl p-5 fade-in">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h3 id="photo-modal-title" class="font-serif-romantic text-xl sm:text-2xl text-[#f7dca8] font-semibold">Kita</h3>
+        <p id="photo-modal-date" class="text-[11px] uppercase tracking-widest text-pink-200/70 mt-0.5">Kenangan</p>
+      </div>
+      <button id="photo-modal-close" class="w-8 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/10 transition text-lg">
+        ✕
+      </button>
+    </div>
+    <p id="photo-modal-desc" class="mt-3 text-sm sm:text-[15px] leading-relaxed text-[#f7ebe5]"></p>
+  </div>
+
+  <!-- UI Kontrol Bioskop / Ruang Imersif (Saat Duduk) -->
+  <div id="cinema-ui" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 w-[92%] max-w-lg z-50 flex flex-col items-center gap-3 fade-in">
+    <button id="btn-stand" class="btn-stand px-8 py-2.5 rounded-full font-semibold text-sm sm:text-base tracking-wide hover:brightness-105 active:scale-95 transition">
+      Berdiri
+    </button>
+    <div class="w-full glass-card rounded-2xl p-3.5 sm:p-4">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div id="cinema-chapter-title" class="font-serif-romantic text-base sm:text-lg text-[#f7dca8] truncate">Kenangan kita</div>
+          <div id="cinema-chapter-sub" class="text-[11px] sm:text-xs text-white/70">Bab 1 dari 3</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-prev" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm transition active:scale-95" title="Sebelumnya">⏮</button>
+          <button id="btn-play" class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-sm transition active:scale-95" title="Putar/Jeda">⏸</button>
+          <button id="btn-next" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm transition active:scale-95" title="Berikutnya">⏭</button>
+        </div>
+      </div>
+      <div class="w-full h-1.5 bg-white/15 rounded-full mt-3 overflow-hidden">
+        <div id="cinema-progress" class="h-full bg-gradient-to-r from-[#f7d09c] to-[#ec8ca8] rounded-full transition-all duration-150" style="width: 0%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Peta Interaktif -->
+  <div id="map-modal" class="hidden fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-5 sm:p-6 w-full max-w-sm fade-in">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-serif-romantic text-xl text-[#f7dca8]">Peta Museum Kita</h2>
+        <button id="map-close" class="w-8 h-8 rounded-full hover:bg-white/10 flex items-center justify-center text-white/80">✕</button>
+      </div>
+      <p class="text-xs text-white/70 mb-4">Pilih ruangan untuk langsung berkunjung:</p>
+      <div class="flex flex-col gap-2.5">
+        <button data-tp="hallway" class="tp-btn w-full text-left p-3.5 rounded-2xl bg-white/10 hover:bg-pink-300/20 border border-white/15 transition flex items-center gap-3">
+          <span class="text-xl">🏛️</span>
+          <div>
+            <div class="text-sm font-medium text-white">Lorong Museum & Pameran</div>
+            <div class="text-[11px] text-white/65">Galeri foto kenangan kita</div>
+          </div>
+        </button>
+        <button data-tp="box" class="tp-btn w-full text-left p-3.5 rounded-2xl bg-white/10 hover:bg-pink-300/20 border border-white/15 transition flex items-center gap-3">
+          <span class="text-xl">🎁</span>
+          <div>
+            <div class="text-sm font-medium text-white">Kotak Kenangan & Gerbang Bunga</div>
+            <div class="text-[11px] text-white/65">Ujung lorong yang dipenuhi lilin</div>
+          </div>
+        </button>
+        <button data-tp="cinema" class="tp-btn w-full text-left p-3.5 rounded-2xl bg-white/10 hover:bg-pink-300/20 border border-white/15 transition flex items-center gap-3">
+          <span class="text-xl">🎬</span>
+          <div>
+            <div class="text-sm font-medium text-white">Ruang Imersif / Bioskop</div>
+            <div class="text-[11px] text-white/65">Putar cerita kita dalam 3 bab</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Buket Bunga Penutup -->
+  <div id="bouquet-modal" class="hidden fixed inset-0 z-[80] bg-black/65 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-[#fbf2f4] text-[#2c191e] rounded-[28px] w-full max-w-sm max-h-[90vh] overflow-y-auto nice-scroll shadow-2xl border border-pink-200 p-6 text-center fade-in relative">
+      <button id="bouquet-close" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center text-[#5e3a44]">✕</button>
+
+      <!-- Ilustrasi SVG Buket Mawar Pink -->
+      <div class="w-32 h-32 mx-auto mb-2 drop-shadow-md">
+        <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+          <!-- Kertas pembungkus belakang -->
+          <polygon points="45,85 100,15 155,85 115,155 85,155" fill="#f7b7c8"/>
+          <polygon points="35,95 95,45 125,155 80,160" fill="#f3a2b8" opacity="0.9"/>
+          <polygon points="165,95 105,45 75,155 120,160" fill="#f9c8d5" opacity="0.9"/>
+          <!-- Daun Eucalyptus -->
+          <ellipse cx="66" cy="70" rx="14" ry="8" transform="rotate(-35 66 70)" fill="#6d8f75"/>
+          <ellipse cx="134" cy="70" rx="14" ry="8" transform="rotate(35 134 70)" fill="#6d8f75"/>
+          <ellipse cx="100" cy="48" rx="12" ry="7" fill="#5e7f66"/>
+          <!-- Mawar Merah Muda -->
+          <g fill="#e56b8c">
+            <circle cx="80" cy="76" r="19"/>
+            <circle cx="120" cy="76" r="19"/>
+            <circle cx="100" cy="64" r="20"/>
+            <circle cx="100" cy="88" r="18"/>
+          </g>
+          <g fill="#f291ac">
+            <circle cx="80" cy="76" r="12"/>
+            <circle cx="120" cy="76" r="12"/>
+            <circle cx="100" cy="64" r="13"/>
+            <circle cx="100" cy="88" r="11"/>
+          </g>
+          <g fill="#f9c2d1">
+            <circle cx="80" cy="75" r="6"/>
+            <circle cx="120" cy="75" r="6"/>
+            <circle cx="100" cy="63" r="6"/>
+            <circle cx="100" cy="87" r="5"/>
+          </g>
+          <!-- Baby's Breath -->
+          <g fill="#ffffff">
+            <circle cx="66" cy="92" r="3.5"/><circle cx="72" cy="98" r="3"/>
+            <circle cx="134" cy="92" r="3.5"/><circle cx="128" cy="98" r="3"/>
+            <circle cx="90" cy="49" r="3"/><circle cx="111" cy="50" r="3"/>
+          </g>
+          <!-- Kertas bawah & pita -->
+          <polygon points="62,110 138,110 120,185 80,185" fill="#f7b7c8"/>
+          <polygon points="68,110 100,132 132,110" fill="#fce4ea"/>
+          <!-- Pita -->
+          <path d="M100 132 C72 118 65 142 88 145 L100 136 L112 145 C135 142 128 118 100 132 Z" fill="#e86f93"/>
+          <path d="M96 138 L84 176 L92 172 L99 142 Z" fill="#d95b80"/>
+          <path d="M104 138 L116 176 L108 172 L101 142 Z" fill="#d95b80"/>
+          <circle cx="100" cy="135" r="6" fill="#d95b80"/>
+          <!-- Tag hati -->
+          <rect x="108" y="146" width="16" height="20" rx="3" transform="rotate(14 116 156)" fill="#ffffff" stroke="#f0c0ce" stroke-width="1"/>
+          <text x="116" y="160" text-anchor="middle" font-size="9" fill="#e56b8c" transform="rotate(14 116 156)">♥</text>
+        </svg>
+      </div>
+
+      <p class="text-[10px] tracking-[0.22em] uppercase text-[#a36b79] font-medium">Buket Untukmu</p>
+      <h2 class="font-serif-romantic text-2xl sm:text-[26px] leading-snug text-[#2c191e] mt-1">
+        Terima kasih sudah menonton sampai akhir
+      </h2>
+      <p class="font-serif-romantic italic text-sm leading-relaxed text-[#573b43] mt-3">
+        Semua kenangan di museum ini cuma sebagian kecil dari cerita kita. Simpan buket ini ya, sebagai tanda kalau aku akan selalu memilih kamu, hari ini dan seterusnya.
+      </p>
+      <p class="text-xs text-[#8f6470] mt-2">— untukmu, selalu</p>
+
+      <div class="border-t border-pink-200/80 my-4"></div>
+
+      <!-- Makna Bunga -->
+      <div class="text-left space-y-2.5 text-sm">
+        <div class="flex items-start gap-2.5">
+          <span class="w-3.5 h-3.5 rounded-full bg-[#e36c8e] mt-1 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-[#2c191e]">Mawar merah muda</div>
+            <div class="text-xs text-[#6e4e57]">Rasa syukur dan kekaguman padamu.</div>
+          </div>
+        </div>
+        <div class="flex items-start gap-2.5">
+          <span class="w-3.5 h-3.5 rounded-full bg-white border border-pink-200 mt-1 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-[#2c191e]">Baby's breath</div>
+            <div class="text-xs text-[#6e4e57]">Cinta yang abadi, tidak pernah layu.</div>
+          </div>
+        </div>
+        <div class="flex items-start gap-2.5">
+          <span class="w-3.5 h-3.5 rounded-full bg-[#668c70] mt-1 shrink-0"></span>
+          <div>
+            <div class="font-semibold text-[#2c191e]">Eucalyptus</div>
+            <div class="text-xs text-[#6e4e57]">Perlindungan, aku akan selalu menjagamu.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tombol Aksi -->
+      <div class="mt-6 flex flex-col gap-2.5">
+        <button id="btn-save-bouquet" class="w-full py-3 rounded-full font-semibold text-sm text-[#2c151c] bg-gradient-to-r from-[#f3c68a] to-[#ec84a3] shadow-lg shadow-pink-300/50 hover:brightness-105 active:scale-95 transition">
+          Simpan buket ♡
+        </button>
+        <button id="btn-replay-museum" class="w-full py-2.5 rounded-full font-medium text-xs text-[#6e4e57] bg-white border border-pink-200 hover:bg-pink-50 active:scale-95 transition">
+          Kembali ke Ruang Imersif
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Overlay Awal (Biar langsung terasa romantis & aktifkan audio) -->
+  <div id="welcome-overlay" class="fixed inset-0 z-[100] bg-gradient-to-b from-[#2b171f]/90 via-[#1f1016]/90 to-[#1a0d12]/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center transition-opacity duration-700">
+    <div class="text-pink-200/80 text-xs tracking-[0.28em] uppercase mb-3">Hadiah Spesial Untukmu</div>
+    <h1 class="font-serif-romantic text-4xl sm:text-5xl text-[#fcead4] leading-tight">Museum Digital<br>Kita</h1>
+    <p class="text-sm sm:text-base text-pink-100/80 max-w-sm mt-4 leading-relaxed">
+      Jelajahi lorong kenangan kita, buka kotak kado di ujung jalan, dan duduk sebentar di ruang imersif yang kubuat khusus buat kamu.
+    </p>
+    <button id="btn-enter" class="mt-8 px-9 py-3.5 rounded-full font-semibold text-sm sm:text-base text-[#2b141a] bg-gradient-to-r from-[#f7d09c] to-[#f19cb4] shadow-[0_10px_30px_rgba(241,156,180,0.45)] hover:scale-105 active:scale-95 transition">
+      Masuk ke Museum ♡
+    </button>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="content.js"></script>
+  <script>
+    /**
+     * =========================================================================
+     * KONFIGURASI FOTO KENANGAN (MUDAH DIGANTI DENGAN FOTO ASLI)
+     * Ganti nilai `url` dengan path foto lokal (misal: 'foto/kita1.jpg') atau link URL.
+     * Jika `url` kosong (''), sistem otomatis membuat ilustrasi kanvas romantis yang cantik.
+     * =========================================================================
+     */
+    const MEMORIES = [
+      {
+        title: "Kita",
+        date: "Bab Pertama",
+        desc: "Masih banyak dinding kosong di sini buat cerita kita selanjutnya. Terima kasih sudah mau berjalan berdampingan denganku.",
+        url: "", // <-- Ganti dengan URL fotomu
+        palette: ["#f6c6d0", "#c97b93", "#fff5f7"]
+      },
+      {
+        title: "Pertama Kali Bertemu",
+        date: "Hari yang Tak Terlupakan",
+        desc: "Waktu itu aku cuma berpikir kamu punya senyum yang tenang sekali. Siapa sangka sejak hari itu, kamu jadi tempat favoritku pulang.",
+        url: "",
+        palette: ["#f7d6bf", "#d48d7e", "#fff8f2"]
+      },
+      {
+        title: "Tawa & Cerita Malam",
+        date: "Favoritku",
+        desc: "Obrolan receh kita yang nggak pernah ada habisnya selalu jadi obat paling ampuh setelah hari yang melelahkan.",
+        url: "",
+        palette: ["#dec8e8", "#9c70a8", "#faf4fc"]
+      },
+      {
+        title: "Kencan Kecil Kita",
+        date: "Sederhana Tapi Bahagia",
+        desc: "Nggak perlu tempat mewah. Selama ada kamu di sampingku, duduk sebentar sambil minum kopi saja sudah terasa sempurna.",
+        url: "",
+        palette: ["#f4cfcf", "#ba6e7a", "#fff7f7"]
+      },
+      {
+        title: "Saling Menguatkan",
+        date: "Di Setiap Musim",
+        desc: "Terima kasih sudah sabar menghadapiku di hari-hari baik maupun saat dunia terasa berat. Kamu selalu jadi cahaya kecilku.",
+        url: "",
+        palette: ["#c9dceb", "#6f8fa8", "#f4f9fc"]
+      },
+      {
+        title: "Menuju Masa Depan",
+        date: "Selamanya",
+        desc: "Aku nggak sabar mengisi sisa bingkai kosong di lorong ini dengan foto-foto petualangan kita di tahun-tahun berikutnya.",
+        url: "",
+        palette: ["#f6d4a8", "#c48466", "#fffaf2"]
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * KONFIGURASI AUDIO ROMANTIS (Web Audio API - Tanpa File Eksternal)
+     * Melodi piano/music-box lembut dengan progresi akor hangat.
+     * =========================================================================
+     */
+    const MusicPlayer = (() => {
+      let ctx = null;
+      let timer = null;
+      let playing = false;
+      let step = 0;
+
+      // Nada dalam Hz (F major / D minor pentatonik lembut)
+      const melody = [
+        349.23, 440.00, 523.25, 440.00, // F - A - C - A
+        392.00, 493.88, 587.33, 493.88, // G - B - D - B (lembut)
+        329.63, 392.00, 493.88, 523.25, // E - G - B - C
+        293.66, 349.23, 440.00, 523.25  // D - F - A - C
+      ];
+      const bass = [174.61, 174.61, 174.61, 174.61, 196.00, 196.00, 196.00, 196.00, 164.81, 164.81, 164.81, 164.81, 146.83, 146.83, 146.83, 146.83];
+
+      function playNote(freq, duration, volume = 0.06, type = 'sine') {
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration + 0.05);
+      }
+
+      function tick() {
+        const idx = step % melody.length;
+        playNote(melody[idx], 2.1, 0.055, 'triangle');
+        if (idx % 4 === 0) {
+          playNote(bass[idx], 3.4, 0.04, 'sine');
+        }
+        step++;
+      }
+
+      function start() {
+        if (playing) return;
+        try {
+          if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+          if (ctx.state === 'suspended') ctx.resume();
+          playing = true;
+          tick();
+          timer = setInterval(tick, 950);
+          document.getElementById('music-label').textContent = 'Musik: nyala';
+        } catch (e) { console.warn('Audio tidak tersedia:', e); }
+      }
+
+      function stop() {
+        playing = false;
+        if (timer) clearInterval(timer);
+        timer = null;
+        document.getElementById('music-label').textContent = 'Musik: mati';
+      }
+
+      return {
+        toggle: () => (playing ? stop() : start()),
+        start,
+        stop,
+        isPlaying: () => playing
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * UTILITAS UI (Toast, Banner, Confetti Hati)
+     * =========================================================================
+     */
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-2');
+      }, duration);
+    }
+
+    let bannerTimer = null;
+    function showBanner(msg, duration = 4500) {
+      const wrap = document.getElementById('top-banner');
+      document.getElementById('top-banner-text').textContent = msg;
+      wrap.classList.remove('opacity-0');
+      wrap.classList.add('opacity-100');
+      clearTimeout(bannerTimer);
+      if (duration > 0) {
+        bannerTimer = setTimeout(() => {
+          wrap.classList.remove('opacity-100');
+          wrap.classList.add('opacity-0');
+        }, duration);
+      }
+    }
+
+    function spawnHearts(count = 24) {
+      const symbols = ['♡', '♥', '🌸', '✨'];
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          const p = document.createElement('div');
+          p.className = 'heart-particle';
+          p.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+          p.style.left = (15 + Math.random() * 70) + 'vw';
+          p.style.bottom = (10 + Math.random() * 25) + 'vh';
+          p.style.color = ['#e56b8c', '#f7b2c4', '#f7d09c', '#ffffff'][Math.floor(Math.random() * 4)];
+          p.style.fontSize = (16 + Math.random() * 18) + 'px';
+          document.body.appendChild(p);
+          setTimeout(() => p.remove(), 2700);
+        }, i * 55);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * PEMBUAT TEKSTUR PROSEDURAL (Lantai Kayu, Karpet, Lukisan, Layar Bioskop)
+     * =========================================================================
+     */
+    function createWoodTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a86b3e';
+      ctx.fillRect(0, 0, 512, 512);
+      const planks = 8;
+      const pw = 512 / planks;
+      for (let i = 0; i < planks; i++) {
+        const shade = (Math.random() - 0.5) * 18;
+        ctx.fillStyle = `rgb(${168 + shade}, ${107 + shade * 0.7}, ${62 + shade * 0.5})`;
+        ctx.fillRect(i * pw, 0, pw - 2, 512);
+        // serat kayu halus
+        ctx.strokeStyle = 'rgba(70, 35, 12, 0.14)';
+        for (let s = 0; s < 14; s++) {
+          ctx.beginPath();
+          const x = i * pw + Math.random() * pw;
+          ctx.moveTo(x, 0);
+          ctx.bezierCurveTo(x + 8, 170, x - 8, 340, x, 512);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(55, 28, 10, 0.35)';
+        ctx.fillRect((i + 1) * pw - 2, 0, 2, 512);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 12);
+      return tex;
+    }
+
+    function createCarpetTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#c45269';
+      ctx.fillRect(0, 0, 256, 512);
+      // Border emas lembut
+      ctx.fillStyle = '#e7c18c';
+      ctx.fillRect(10, 0, 6, 512);
+      ctx.fillRect(240, 0, 6, 512);
+      // Motif hati tipis
+      ctx.fillStyle = 'rgba(255, 224, 232, 0.22)';
+      for (let y = 60; y < 512; y += 128) {
+        ctx.beginPath();
+        ctx.moveTo(128, y + 18);
+        ctx.bezierCurveTo(100, y - 5, 100, y - 28, 128, y - 10);
+        ctx.bezierCurveTo(156, y - 28, 156, y - 5, 128, y + 18);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 10);
+      return tex;
+    }
+
+    function createWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      // Dusty pink atas
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#c67f8c');
+      grad.addColorStop(0.68, '#d495a0');
+      grad.addColorStop(0.68, '#e8dfd6'); // Molding putih bawah
+      grad.addColorStop(1, '#dfd3c8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Garis lis molding atas
+      ctx.fillStyle = '#f2eae2';
+      ctx.fillRect(0, 344, 512, 10);
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(0, 354, 512, 4);
+
+      // Panel kotak molding bawah
+      ctx.strokeStyle = 'rgba(140, 115, 105, 0.35)';
+      ctx.lineWidth = 4;
+      for (let x = 24; x < 512; x += 128) {
+        ctx.strokeRect(x, 376, 86, 102);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(6, 1);
+      return tex;
+    }
+
+    function createArtworkCanvas(memory, index) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 640;
+      const ctx = c.getContext('2d');
+      const [bg1, bg2, light] = memory.palette;
+
+      const grad = ctx.createLinearGradient(0, 0, 512, 640);
+      grad.addColorStop(0, bg1);
+      grad.addColorStop(1, bg2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 640);
+
+      // Mat board putih bingkai dalam
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 36;
+      ctx.strokeRect(18, 18, 476, 604);
+
+      // Siluet romantis / ilustrasi estetik
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.arc(256, 250, 140, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dua hati saling terhubung
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.font = 'bold 96px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♡', 256, 275);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.font = 'italic 38px "Playfair Display", Georgia, serif';
+      ctx.fillText(memory.title, 256, 420);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.font = '18px Inter, sans-serif';
+      ctx.fillText(`Kenangan #${index + 1}`, 256, 460);
+
+      const tex = new THREE.CanvasTexture(c);
+      if (memory.url) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          ctx.drawImage(img, 36, 36, 440, 568);
+          tex.needsUpdate = true;
+        };
+        img.src = memory.url;
+      }
+      return tex;
+    }
+
+    function createTextTexture(text, subtext = '', opts = {}) {
+      const c = document.createElement('canvas');
+      c.width = opts.w || 512;
+      c.height = opts.h || 128;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+      if (opts.bg) {
+        ctx.fillStyle = opts.bg;
+        ctx.fillRect(0, 0, c.width, c.height);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = opts.color || '#ffffff';
+      ctx.font = opts.font || 'italic bold 48px "Playfair Display", Georgia, serif';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 10;
+      ctx.fillText(text, c.width / 2, subtext ? c.height * 0.45 : c.height * 0.62);
+      if (subtext) {
+        ctx.font = opts.subFont || '22px Inter, sans-serif';
+        ctx.fillStyle = opts.subColor || 'rgba(255,235,240,0.85)';
+        ctx.fillText(subtext, c.width / 2, c.height * 0.78);
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    /**
+     * =========================================================================
+     * INISIALISASI THREE.JS SCENE
+     * =========================================================================
+     */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x2a1820);
+    scene.fog = new THREE.FogExp2(0x3a232b, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.75, 11.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    // Pencahayaan Hangat & Romantis
+    const ambientLight = new THREE.AmbientLight(0xffe9dc, 0.85);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xfff1d6, 0x7d4c55, 0.45);
+    scene.add(hemiLight);
+
+    // Daftar objek yang bisa diklik (raycaster)
+    const clickablePhotos = [];
+    let giftBoxGroup = null;
+    let giftLid = null;
+    let giftHeart = null;
+    let doorGroup = null;
+    let doorLeft = null;
+    let doorRight = null;
+    let seatMesh = null;
+    let bouquet3D = null;
+    let cinemaScreenMesh = null;
+    let cinemaCanvas = null;
+    let cinemaCtx = null;
+    let cinemaTexture = null;
+
+    // Status Game
+    const state = {
+      boxOpened: false,
+      doorProgress: 0, // 0 tertutup, 1 terbuka
+      isSeated: false,
+      inCinemaRoom: false,
+      cinemaPlaying: true,
+      chapter: 0, // 0, 1, 2, 3 (3 = Penutup / Buket)
+      chapterTimer: 0,
+      chapterDuration: 7500, // ms per bab
+      yaw: 0,
+      pitch: 0,
+      moveForward: 0,
+      moveRight: 0
+    };
+
+    /**
+     * =========================================================================
+     * 1. BANGUN LORONG MUSEUM (Z = 14 s/d Z = -12)
+     * =========================================================================
+     */
+    const woodTex = createWoodTexture();
+    const carpetTex = createCarpetTexture();
+    const wallTex = createWallTexture();
+
+    // Lantai lorong
+    const floorGeo = new THREE.PlaneGeometry(7.2, 28);
+    const floorMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.45, metalness: 0.08 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, 1);
+    scene.add(floor);
+
+    // Karpet merah tengah
+    const carpetGeo = new THREE.PlaneGeometry(2.1, 26);
+    const carpetMat = new THREE.MeshStandardMaterial({ map: carpetTex, roughness: 0.85 });
+    const carpet = new THREE.Mesh(carpetGeo, carpetMat);
+    carpet.rotation.x = -Math.PI / 2;
+    carpet.position.set(0, 0.015, 0.5);
+    scene.add(carpet);
+
+    // Dinding kiri & kanan
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.78 });
+    const sideWallGeo = new THREE.PlaneGeometry(28, 5.2);
+    const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
+    leftWall.position.set(-3.6, 2.6, 1);
+    leftWall.rotation.y = Math.PI / 2;
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+    rightWall.position.set(3.6, 2.6, 1);
+    rightWall.rotation.y = -Math.PI / 2;
+    scene.add(rightWall);
+
+    // Dinding belakang (di belakang pemain)
+    const backWall = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 5.2), wallMat);
+    backWall.position.set(0, 2.6, 15);
+    backWall.rotation.y = Math.PI;
+    scene.add(backWall);
+
+    // Langit-langit + Skylight Kuning Hangat
+    const ceilMat = new THREE.MeshStandardMaterial({ color: 0xe8d9d2, roughness: 0.9 });
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 28), ceilMat);
+    ceil.position.set(0, 5.2, 1);
+    ceil.rotation.x = Math.PI / 2;
+    scene.add(ceil);
+
+    const skylightZPositions = [9, 1, -7];
+    skylightZPositions.forEach(z => {
+      // Bingkai emas skylight
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.12, 3.6),
+        new THREE.MeshStandardMaterial({ color: 0xd4a45a, roughness: 0.4, metalness: 0.35 })
+      );
+      frame.position.set(0, 5.14, z);
+      scene.add(frame);
+      // Kaca kuning hangat
+      const glass = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 3.2),
+        new THREE.MeshBasicMaterial({ color: 0xfff3d1 })
+      );
+      glass.position.set(0, 5.07, z);
+      glass.rotation.x = Math.PI / 2;
+      scene.add(glass);
+
+      const pLight = new THREE.PointLight(0xffe7b8, 0.65, 16);
+      pLight.position.set(0, 4.4, z);
+      scene.add(pLight);
+    });
+
+    // Pasang Foto Kenangan, Lampu Sorot, Tali Velvet & Meja Vas Bunga
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd8a855, roughness: 0.35, metalness: 0.65 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xc2495f, roughness: 0.7 });
+    const standMat = new THREE.MeshStandardMaterial({ color: 0xf4ece6, roughness: 0.6 });
+
+    const photoPlacements = [
+      { x: -3.52, z: 7.5, rotY: Math.PI / 2 },
+      { x: 3.52, z: 7.5, rotY: -Math.PI / 2 },
+      { x: -3.52, z: 1.5, rotY: Math.PI / 2 },
+      { x: 3.52, z: 1.5, rotY: -Math.PI / 2 },
+      { x: -3.52, z: -4.5, rotY: Math.PI / 2 },
+      { x: 3.52, z: -4.5, rotY: -Math.PI / 2 }
+    ];
+
+    photoPlacements.forEach((p, idx) => {
+      const mem = MEMORIES[idx];
+      const group = new THREE.Group();
+      group.position.set(p.x, 2.35, p.z);
+      group.rotation.y = p.rotY;
+
+      // Bingkai emas
+      const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(1.78, 2.18, 0.08), goldMat);
+      group.add(frameMesh);
+
+      // Kanvas foto
+      const artTex = createArtworkCanvas(mem, idx);
+      const artMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.52, 1.9),
+        new THREE.MeshStandardMaterial({ map: artTex, roughness: 0.35 })
+      );
+      artMesh.position.z = 0.05;
+      artMesh.userData = { memoryIndex: idx };
+      group.add(artMesh);
+      clickablePhotos.push(artMesh);
+
+      // Lampu sorot kecil di atas bingkai
+      const lamp = new THREE.Mesh(
+        new THREE.BoxGeometry(0.6, 0.06, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0xfff5dc })
+      );
+      lamp.position.set(0, 1.32, 0.18);
+      group.add(lamp);
+
+      scene.add(group);
+
+      // Tiang pembatas tali merah (velvet rope)
+      const sideSign = p.x < 0 ? 1 : -1;
+      const stanchionX = p.x + sideSign * 1.15;
+      [-0.85, 0.85].forEach(dz => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.82, 10), goldMat);
+        post.position.set(stanchionX, 0.41, p.z + dz);
+        scene.add(post);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.04, 12), goldMat);
+        base.position.set(stanchionX, 0.02, p.z + dz);
+        scene.add(base);
+      });
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(stanchionX, 0.72, p.z - 0.85),
+        new THREE.Vector3(stanchionX, 0.54, p.z),
+        new THREE.Vector3(stanchionX, 0.72, p.z + 0.85)
+      );
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.022, 6, false), ropeMat);
+      scene.add(rope);
+
+      // Meja kecil & vas bunga di samping beberapa foto
+      if (idx % 2 === 0) {
+        const tableX = p.x + sideSign * 0.45;
+        const tableZ = p.z - 2.3;
+        const table = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.75), standMat);
+        table.position.set(tableX, 0.425, tableZ);
+        scene.add(table);
+
+        const vase = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.07, 0.25, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf4e3e6, roughness: 0.3 })
+        );
+        vase.position.set(tableX, 0.97, tableZ);
+        scene.add(vase);
+
+        const flowerColors = [0xe87b97, 0xf7b9c8, 0xffffff];
+        for (let f = 0; f < 5; f++) {
+          const fl = new THREE.Mesh(
+            new THREE.SphereGeometry(0.065, 8, 8),
+            new THREE.MeshStandardMaterial({ color: flowerColors[f % 3] })
+          );
+          fl.position.set(
+            tableX + (Math.random() - 0.5) * 0.16,
+            1.15 + Math.random() * 0.1,
+            tableZ + (Math.random() - 0.5) * 0.16
+          );
+          scene.add(fl);
+        }
+      }
+    });
+
+    /**
+     * =========================================================================
+     * 2. UJUNG LORONG: GERBANG BUNGA, LILIN, & KOTAK KENANGAN (Z = -12)
+     * =========================================================================
+     */
+    // Dinding pemisah antara Lorong & Ruang Imersif dengan lubang pintu
+    const dividerWallLeft = new THREE.Mesh(new THREE.BoxGeometry(2.35, 5.2, 0.35), wallMat);
+    dividerWallLeft.position.set(-2.42, 2.6, -12.6);
+    scene.add(dividerWallLeft);
+
+    const dividerWallRight = new THREE.Mesh(new THREE.BoxGeometry(2.35, 5.2, 0.35), wallMat);
+    dividerWallRight.position.set(2.42, 2.6, -12.6);
+    scene.add(dividerWallRight);
+
+    const dividerWallTop = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.8, 0.35), wallMat);
+    dividerWallTop.position.set(0, 4.3, -12.6);
+    scene.add(dividerWallTop);
+
+    // Pintu ganda putih menuju Ruang Imersif
+    doorGroup = new THREE.Group();
+    doorGroup.position.set(0, 0, -12.6);
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0xf0e1d8, roughness: 0.65 });
+    doorLeft = new THREE.Mesh(new THREE.BoxGeometry(1.24, 3.4, 0.12), doorMat);
+    doorLeft.position.set(-0.62, 1.7, 0);
+    doorRight = new THREE.Mesh(new THREE.BoxGeometry(1.24, 3.4, 0.12), doorMat);
+    doorRight.position.set(0.62, 1.7, 0);
+    doorGroup.add(doorLeft, doorRight);
+    scene.add(doorGroup);
+
+    // Lengkungan Bunga (Floral Arch)
+    const archGroup = new THREE.Group();
+    archGroup.position.set(0, 0, -12.2);
+    const archPalette = [0xf7b7c8, 0xe87b97, 0xfff5f7, 0xd86280];
+    for (let i = 0; i <= 26; i++) {
+      const t = i / 26;
+      const angle = Math.PI * t;
+      const ax = Math.cos(angle) * 1.95;
+      const ay = 2.0 + Math.sin(angle) * 1.85;
+      const bud = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.14 + Math.random() * 0.08, 0),
+        new THREE.MeshStandardMaterial({ color: archPalette[i % archPalette.length], roughness: 0.7 })
+      );
+      bud.position.set(ax, ay, (Math.random() - 0.5) * 0.15);
+      archGroup.add(bud);
+    }
+    // Tiang samping bunga
+    [-1.95, 1.95].forEach(sx => {
+      for (let y = 0.25; y < 2.1; y += 0.28) {
+        const bud = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.13, 0),
+          new THREE.MeshStandardMaterial({ color: archPalette[Math.floor(Math.random() * 4)] })
+        );
+        bud.position.set(sx + (Math.random() - 0.5) * 0.12, y, 0);
+        archGroup.add(bud);
+      }
+    });
+    // Teks "Cerita Kita"
+    const archSignTex = createTextTexture('Cerita Kita', '', { w: 512, h: 128, font: 'italic bold 64px "Playfair Display", Georgia, serif' });
+    const archSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.65),
+      new THREE.MeshBasicMaterial({ map: archSignTex, transparent: true })
+    );
+    archSign.position.set(0, 3.65, 0.15);
+    archGroup.add(archSign);
+    scene.add(archGroup);
+
+    // Pilar Marmer & Kotak Kenangan
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xeae2dc, roughness: 0.25, metalness: 0.1 });
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.15, 1.05), marbleMat);
+    pillar.position.set(0, 0.575, -10.3);
+    scene.add(pillar);
+
+    giftBoxGroup = new THREE.Group();
+    giftBoxGroup.position.set(0, 1.15, -10.3);
+
+    const redBoxMat = new THREE.MeshStandardMaterial({ color: 0xc9354d, roughness: 0.45 });
+    const boxBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.52, 0.68), redBoxMat);
+    boxBody.position.y = 0.26;
+    giftBoxGroup.add(boxBody);
+
+    // Pita vertikal emas
+    const ribbonV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.53, 0.7), goldMat);
+    ribbonV.position.y = 0.26;
+    giftBoxGroup.add(ribbonV);
+
+    // Tutup kotak (beranimasi saat dibuka)
+    giftLid = new THREE.Group();
+    giftLid.position.set(0, 0.52, 0);
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, 0.74), redBoxMat);
+    lidMesh.position.y = 0.07;
+    giftLid.add(lidMesh);
+    const lidRibbon = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.76), goldMat);
+    lidRibbon.position.y = 0.07;
+    giftLid.add(lidRibbon);
+    giftBoxGroup.add(giftLid);
+
+    // Hati emas bercahaya di dalam kotak
+    giftHeart = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 1),
+      new THREE.MeshStandardMaterial({ color: 0xf7d09c, emissive: 0xd49c48, emissiveIntensity: 0.5, metalness: 0.7, roughness: 0.2 })
+    );
+    giftHeart.position.set(0, 0.35, 0);
+    giftHeart.scale.set(1, 0.9, 0.6);
+    giftBoxGroup.add(giftHeart);
+
+    scene.add(giftBoxGroup);
+
+    // Lilin-lilin menyala di sekitar pilar
+    const candlePositions = [
+      [-1.1, -9.3], [1.1, -9.3], [-1.4, -10.3], [1.4, -10.3],
+      [-1.0, -11.3], [1.0, -11.3], [-0.5, -9.0], [0.5, -9.0]
+    ];
+    candlePositions.forEach(([cx, cz]) => {
+      const cMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.22 + Math.random() * 0.1, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfff8f0 })
+      );
+      cMesh.position.set(cx, 0.12, cz);
+      scene.add(cMesh);
+
+      const flame = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffcf70 })
+      );
+      flame.position.set(cx, 0.27, cz);
+      scene.add(flame);
+    });
+
+    /**
+     * =========================================================================
+     * 3. RUANG IMERSIF / BIOSKOP KENANGAN (Z = -13 s/d Z = -28)
+     * =========================================================================
+     */
+    const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x5c3645, roughness: 0.85 });
+    const cinemaFloor = new THREE.Mesh(new THREE.PlaneGeometry(14, 16), cinemaFloorMat);
+    cinemaFloor.rotation.x = -Math.PI / 2;
+    cinemaFloor.position.set(0, 0, -20.5);
+    scene.add(cinemaFloor);
+
+    const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x6b3e4f, roughness: 0.9 });
+    const cBackWall = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), cinemaWallMat);
+    cBackWall.position.set(0, 3, -28.5);
+    scene.add(cBackWall);
+
+    const cLeftWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), cinemaWallMat);
+    cLeftWall.position.set(-7, 3, -20.5);
+    cLeftWall.rotation.y = Math.PI / 2;
+    scene.add(cLeftWall);
+
+    const cRightWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), cinemaWallMat);
+    cRightWall.position.set(7, 3, -20.5);
+    cRightWall.rotation.y = -Math.PI / 2;
+    scene.add(cRightWall);
+
+    const cCeil = new THREE.Mesh(new THREE.PlaneGeometry(14, 16), new THREE.MeshStandardMaterial({ color: 0x472835 }));
+    cCeil.position.set(0, 6, -20.5);
+    cCeil.rotation.x = Math.PI / 2;
+    scene.add(cCeil);
+
+    const cinemaLight = new THREE.PointLight(0xffb8cf, 0.9, 22);
+    cinemaLight.position.set(0, 4.5, -20);
+    scene.add(cinemaLight);
+
+    // Bantal duduk bulat & lingkaran cahaya lembut
+    const cushionColors = [0xd67c95, 0xb87a62, 0xc95f7d, 0xf2c8d4];
+    [[-3.2, -19.5], [3.2, -19.5], [-2.5, -22.5], [2.8, -22.2]].forEach(([x, z], i) => {
+      const puff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.72, 0.32, 20),
+        new THREE.MeshStandardMaterial({ color: cushionColors[i % 4], roughness: 0.9 })
+      );
+      puff.position.set(x, 0.16, z);
+      scene.add(puff);
+    });
+
+    // Kursi utama di tengah ("Duduk di sini ♡")
+    const ringGeo = new THREE.RingGeometry(0.85, 1.0, 32);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffeef4, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
+    const seatRing = new THREE.Mesh(ringGeo, ringMat);
+    seatRing.rotation.x = -Math.PI / 2;
+    seatRing.position.set(0, 0.02, -20.2);
+    scene.add(seatRing);
+
+    seatMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.72, 0.22, 24),
+      new THREE.MeshStandardMaterial({ color: 0xe6a1b5, roughness: 0.7 })
+    );
+    seatMesh.position.set(0, 0.11, -20.2);
+    scene.add(seatMesh);
+
+    // Layar Bioskop Besar (Canvas Texture Dinamis)
+    cinemaCanvas = document.createElement('canvas');
+    cinemaCanvas.width = 1024;
+    cinemaCanvas.height = 576;
+    cinemaCtx = cinemaCanvas.getContext('2d');
+    cinemaTexture = new THREE.CanvasTexture(cinemaCanvas);
+
+    cinemaScreenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.8, 4.95),
+      new THREE.MeshBasicMaterial({ map: cinemaTexture })
+    );
+    cinemaScreenMesh.position.set(0, 2.85, -28.25);
+    scene.add(cinemaScreenMesh);
+
+    // Buket 3D melayang di akhir pertunjukan
+    bouquet3D = new THREE.Group();
+    bouquet3D.position.set(0, 2.1, -25.2);
+    bouquet3D.visible = false;
+
+    const wrapCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.45, 0.9, 12, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0xf7b7c8, side: THREE.DoubleSide })
+    );
+    wrapCone.rotation.x = Math.PI;
+    wrapCone.position.y = -0.1;
+    bouquet3D.add(wrapCone);
+
+    const rosePositions = [
+      [0, 0.35, 0], [-0.18, 0.28, 0.1], [0.18, 0.28, 0.1],
+      [-0.12, 0.3, -0.15], [0.12, 0.3, -0.15]
+    ];
+    rosePositions.forEach(([rx, ry, rz]) => {
+      const r = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.14, 1),
+        new THREE.MeshStandardMaterial({ color: 0xe56b8c, roughness: 0.6 })
+      );
+      r.position.set(rx, ry, rz);
+      bouquet3D.add(r);
+    });
+    scene.add(bouquet3D);
+
+    // Render slide bioskop ke canvas
+    function renderCinemaSlide(chapterIdx) {
+      const ctx = cinemaCtx;
+      const w = cinemaCanvas.width;
+      const h = cinemaCanvas.height;
+
+      // Background gradien lembut
+      const grad = ctx.createRadialGradient(w/2, h/2, 80, w/2, h/2, 650);
+      grad.addColorStop(0, '#78485a');
+      grad.addColorStop(1, '#3b1f2a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.textAlign = 'center';
+
+      if (chapterIdx === 0) {
+        // Bab 1: Kolase Kenangan kita
+        const cols = [
+          { x: 140, y: 120, w: 220, h: 280, c: '#f2c5d0', t: 'Awal Kita' },
+          { x: 400, y: 90, w: 224, h: 310, c: '#e8a2b5', t: 'Favoritku' },
+          { x: 664, y: 120, w: 220, h: 280, c: '#f5d2be', t: 'Selamanya' }
+        ];
+        cols.forEach(box => {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(box.x - 10, box.y - 10, box.w + 20, box.h + 40);
+          ctx.fillStyle = box.c;
+          ctx.fillRect(box.x, box.y, box.w, box.h);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 54px serif';
+          ctx.fillText('♡', box.x + box.w / 2, box.y + box.h / 2);
+          ctx.fillStyle = '#5c3440';
+          ctx.font = 'italic 24px "Playfair Display", Georgia, serif';
+          ctx.fillText(box.t, box.x + box.w / 2, box.y + box.h + 22);
+        });
+        ctx.fillStyle = '#ffeef4';
+        ctx.font = '600 22px Inter, sans-serif';
+        ctx.fillText('BAB 1', w / 2, 62);
+        ctx.font = 'italic bold 56px "Playfair Display", Georgia, serif';
+        ctx.fillText('Kenangan kita', w / 2, h - 55);
+      } else if (chapterIdx === 1) {
+        // Bab 2: Hal-hal kecil tentangmu
+        ctx.fillStyle = '#f7d09c';
+        ctx.font = '600 22px Inter, sans-serif';
+        ctx.fillText('BAB 2', w / 2, 110);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic bold 58px "Playfair Display", Georgia, serif';
+        ctx.fillText('Hal-hal kecil tentangmu', w / 2, 185);
+
+        const points = [
+          '• Cara kamu tertawa saat cerita hal lucu',
+          '• Perhatian kecilmu yang selalu bikin tenang',
+          '• Kehadiranmu yang bikin hari biasa jadi spesial'
+        ];
+        ctx.font = '32px Inter, sans-serif';
+        ctx.fillStyle = '#ffe8ef';
+        points.forEach((pt, idx) => {
+          ctx.fillText(pt, w / 2, 290 + idx * 68);
+        });
+      } else if (chapterIdx === 2) {
+        // Bab 3: Surat Cinta "Buat kamu"
+        ctx.fillStyle = '#f9c2d1';
+        ctx.fillRect(110, 65, w - 220, h - 130);
+        ctx.fillStyle = '#fdf5f2';
+        ctx.fillRect(130, 85, w - 260, h - 170);
+
+        ctx.fillStyle = '#b06a7c';
+        ctx.font = '600 20px Inter, sans-serif';
+        ctx.fillText('BAB 3', w / 2, 155);
+        ctx.font = 'italic bold 56px "Playfair Display", Georgia, serif';
+        ctx.fillText('Buat kamu', w / 2, 225);
+
+        ctx.fillStyle = '#472a32';
+        ctx.font = 'italic 28px "Playfair Display", Georgia, serif';
+        ctx.fillText('Makasih sudah jadi rumah paling nyaman', w / 2, 310);
+        ctx.fillText('buatku. Semoga di setiap tahun yang baru,', w / 2, 355);
+        ctx.fillText('kita tetap saling memilih dan menggenggam.', w / 2, 400);
+
+        ctx.fillStyle = '#e56b8c';
+        ctx.font = '34px serif';
+        ctx.fillText('♥', w / 2, 455);
+      } else {
+        // Penutup: Akhir Pertunjukan
+        ctx.strokeStyle = 'rgba(255,230,238,0.45)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h / 2, 420, 230, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f7d09c';
+        ctx.font = '600 22px Inter, sans-serif';
+        ctx.fillText('AKHIR PERTUNJUKAN', w / 2, 210);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic bold 52px "Playfair Display", Georgia, serif';
+        ctx.fillText('Terima kasih sudah menonton', w / 2, 290);
+
+        ctx.fillStyle = '#ffe5ee';
+        ctx.font = 'italic 26px "Playfair Display", Georgia, serif';
+        ctx.fillText('Setiap babnya ada kamu. Dan cerita ini belum selesai.', w / 2, 365);
+      }
+
+      cinemaTexture.needsUpdate = true;
+    }
+    renderCinemaSlide(0);
+
+    /**
+     * =========================================================================
+     * PARTIKEL KELOPAK BUNGA MELAYANG
+     * =========================================================================
+     */
+    const petalCount = 120;
+    const petalGeo = new THREE.PlaneGeometry(0.11, 0.14);
+    const petalMat = new THREE.MeshBasicMaterial({ color: 0xf7b2c4, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+    const petals = [];
+    for (let i = 0; i < petalCount; i++) {
+      const m = new THREE.Mesh(petalGeo, petalMat);
+      m.position.set(
+        (Math.random() - 0.5) * 6.4,
+        Math.random() * 5,
+        13 - Math.random() * 26
+      );
+      m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      m.userData = { speed: 0.008 + Math.random() * 0.012, drift: Math.random() * Math.PI * 2 };
+      scene.add(m);
+      petals.push(m);
+    }
+
+    /**
+     * =========================================================================
+     * KONTROL PEMAIN (Desktop Keyboard + Mouse Drag & Mobile Touch + Joystick)
+     * =========================================================================
+     */
+    const keys = {};
+    window.addEventListener('keydown', e => { keys[e.code] = true; });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // Drag layar kanan / mouse untuk menengok
+    let isLooking = false;
+    let lookPointerId = null;
+    let lastLookX = 0, lastLookY = 0;
+
+    container.addEventListener('pointerdown', e => {
+      if (state.isSeated) return;
+      isLooking = true;
+      lookPointerId = e.pointerId;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', e => {
+      if (!isLooking || e.pointerId !== lookPointerId || state.isSeated) return;
+      const dx = e.clientX - lastLookX;
+      const dy = e.clientY - lastLookY;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+
+      state.yaw -= dx * 0.0045;
+      state.pitch = Math.max(-0.55, Math.min(0.55, state.pitch - dy * 0.0038));
+    });
+
+    window.addEventListener('pointerup', e => {
+      if (e.pointerId === lookPointerId) {
+        isLooking = false;
+        lookPointerId = null;
+      }
+    });
+
+    // Joystick Virtual
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    let joyActive = false;
+    let joyCenter = { x: 0, y: 0 };
+    const maxRadius = 38;
+
+    function handleJoyMove(clientX, clientY) {
+      let dx = clientX - joyCenter.x;
+      let dy = clientY - joyCenter.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRadius) {
+        dx = (dx / dist) * maxRadius;
+        dy = (dy / dist) * maxRadius;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      state.moveRight = dx / maxRadius;
+      state.moveForward = -dy / maxRadius;
+    }
+
+    joyZone.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      joyActive = true;
+      joyZone.setPointerCapture(e.pointerId);
+      const rect = joyZone.getBoundingClientRect();
+      joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      handleJoyMove(e.clientX, e.clientY);
+    });
+    joyZone.addEventListener('pointermove', e => {
+      if (!joyActive) return;
+      handleJoyMove(e.clientX, e.clientY);
+    });
+    function resetJoy() {
+      joyActive = false;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      state.moveRight = 0;
+      state.moveForward = 0;
+    }
+    joyZone.addEventListener('pointerup', resetJoy);
+    joyZone.addEventListener('pointercancel', resetJoy);
+
+    // Raycaster untuk klik foto, kotak kenangan, kursi, dan buket
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+
+    container.addEventListener('pointerdown', e => {
+      downPos = { x: e.clientX, y: e.clientY };
+    });
+
+    container.addEventListener('pointerup', e => {
+      // Abaikan jika user sedang menggeser kamera (drag)
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 10) return;
+
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const ex = raycaster.intersectObjects(exhibits, true)[0];
+      if (ex && ex.distance < 7 && !state.isSeated) {
+        let o = ex.object; while (!o.userData.info) o = o.parent;
+        const [t, d, x] = o.userData.info;
+        ['title','date','desc'].forEach((k, i) => document.getElementById('photo-modal-' + k).textContent = [t, d, x][i]);
+        document.getElementById('photo-modal').classList.remove('hidden');
+        return;
+      }
+
+      // Cek klik foto kenangan
+      const photoHits = raycaster.intersectObjects(clickablePhotos);
+      if (photoHits.length > 0 && photoHits[0].distance < 8.5) {
+        const idx = photoHits[0].object.userData.memoryIndex;
+        openPhotoModal(idx);
+        return;
+      }
+
+      // Cek klik Kotak Kenangan
+      if (giftBoxGroup && !state.boxOpened) {
+        const boxHits = raycaster.intersectObject(giftBoxGroup, true);
+        if (boxHits.length > 0 && boxHits[0].distance < 8) {
+          openMemoryBox();
+          return;
+        }
+      }
+
+      // Cek klik kursi duduk Ruang Imersif
+      if (seatMesh && !state.isSeated) {
+        const seatHits = raycaster.intersectObject(seatMesh);
+        if (seatHits.length > 0 && seatHits[0].distance < 8) {
+          sitDownCinema();
+          return;
+        }
+      }
+
+      // Cek klik buket bunga 3D
+      if (bouquet3D && bouquet3D.visible) {
+        const bHits = raycaster.intersectObject(bouquet3D, true);
+        if (bHits.length > 0) {
+          openBouquetModal();
+        }
+      }
+    });
+
+    /**
+     * =========================================================================
+     * FUNGSI INTERAKSI UTAMA
+     * =========================================================================
+     */
+    function openPhotoModal(idx) {
+      const m = MEMORIES[idx];
+      document.getElementById('photo-modal-title').textContent = m.title;
+      document.getElementById('photo-modal-date').textContent = m.date;
+      document.getElementById('photo-modal-desc').textContent = m.desc;
+      document.getElementById('photo-modal').classList.remove('hidden');
+    }
+    document.getElementById('photo-modal-close').addEventListener('click', () => {
+      document.getElementById('photo-modal').classList.add('hidden');
+    });
+
+    function openMemoryBox() {
+      if (state.boxOpened) return;
+      state.boxOpened = true;
+      spawnHearts(18);
+      showBanner('Kotak kenangan terbuka... pintu ruang imersif terbuka', 5000);
+      showToast('Kotak Kenangan terbuka! Silakan masuk ♡');
+    }
+
+    function sitDownCinema() {
+      state.isSeated = true;
+      state.chapter = 0;
+      state.chapterTimer = 0;
+      state.cinemaPlaying = true;
+      bouquet3D.visible = false;
+      renderCinemaSlide(0);
+      updateCinemaUI();
+
+      // Pindahkan kamera menghadap layar bioskop
+      camera.position.set(0, 1.55, -20.2);
+      state.yaw = 0;
+      state.pitch = 0.14;
+
+      document.getElementById('joystick-zone').classList.add('hidden');
+      document.getElementById('control-hint').classList.add('hidden');
+      document.getElementById('action-prompt').classList.add('hidden');
+      document.getElementById('cinema-ui').classList.remove('hidden');
+      showBanner('Pintu ditutup... selamat menikmati ♡', 4000);
+    }
+
+    function standUpCinema() {
+      state.isSeated = false;
+      stopVideo();
+      document.getElementById('cinema-ui').classList.add('hidden');
+      document.getElementById('joystick-zone').classList.remove('hidden');
+      document.getElementById('control-hint').classList.remove('hidden');
+      camera.position.set(0, 1.75, -18.2);
+    }
+
+    function updateCinemaUI() {
+      syncVideo();
+      const titles = ['Kenangan kita', 'Hal-hal kecil tentangmu', 'Buat kamu', 'Penutup'];
+      const subs = ['Bab 1 dari 3', 'Bab 2 dari 3', 'Bab 3 dari 3', 'Ruang imersif'];
+      document.getElementById('cinema-chapter-title').textContent = titles[state.chapter];
+      document.getElementById('cinema-chapter-sub').textContent = subs[state.chapter];
+      document.getElementById('btn-play').textContent = state.cinemaPlaying ? '⏸' : '▶';
+
+      if (state.chapter === 3) {
+        bouquet3D.visible = true;
+        showBanner('Ada buket bunga untukmu... ketuk untuk membukanya', 0);
+      } else {
+        bouquet3D.visible = false;
+      }
+    }
+
+    function openBouquetModal() {
+      document.getElementById('bouquet-modal').classList.remove('hidden');
+      spawnHearts(20);
+    }
+
+    // Event Tombol Bioskop
+    document.getElementById('btn-stand').addEventListener('click', standUpCinema);
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      state.chapter = Math.max(0, state.chapter - 1);
+      state.chapterTimer = 0;
+      renderCinemaSlide(state.chapter);
+      updateCinemaUI();
+    });
+    document.getElementById('btn-next').addEventListener('click', () => {
+      state.chapter = Math.min(3, state.chapter + 1);
+      state.chapterTimer = 0;
+      renderCinemaSlide(state.chapter);
+      updateCinemaUI();
+    });
+    document.getElementById('btn-play').addEventListener('click', () => {
+      state.cinemaPlaying = !state.cinemaPlaying;
+      updateCinemaUI();
+    });
+
+    // Event Modal Buket
+    document.getElementById('bouquet-close').addEventListener('click', () => {
+      document.getElementById('bouquet-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-save-bouquet').addEventListener('click', () => {
+      spawnHearts(36);
+      showToast('Buket tersimpan di hati ♡');
+    });
+    document.getElementById('btn-replay-museum').addEventListener('click', () => {
+      document.getElementById('bouquet-modal').classList.add('hidden');
+      state.chapter = 0;
+      state.chapterTimer = 0;
+      renderCinemaSlide(0);
+      updateCinemaUI();
+    });
+
+    // Event HUD Atas
+    document.getElementById('btn-music').addEventListener('click', () => MusicPlayer.toggle());
+    document.getElementById('btn-share').addEventListener('click', () => {
+      try {
+        const temp = document.createElement('input');
+        temp.value = window.location.href;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+        showToast('Link museum berhasil disalin! ♡');
+      } catch (e) {
+        showToast('Bagikan halaman ini ke pasanganmu ♡');
+      }
+    });
+
+    // Event Peta Teleport
+    document.getElementById('btn-map').addEventListener('click', () => {
+      document.getElementById('map-modal').classList.remove('hidden');
+    });
+    document.getElementById('map-close').addEventListener('click', () => {
+      document.getElementById('map-modal').classList.add('hidden');
+    });
+    document.querySelectorAll('.tp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tp;
+        document.getElementById('map-modal').classList.add('hidden');
+        document.getElementById('photo-modal').classList.add('hidden');
+        if (state.isSeated) standUpCinema();
+        state.pitch = 0;
+        state.yaw = 0;
+        if (target === 'hallway') {
+          camera.position.set(0, 1.75, 11.5);
+          showToast('Lorong Museum & Pameran');
+        } else if (target === 'box') {
+          camera.position.set(0, 1.75, -7.2);
+          showToast('Kotak Kenangan & Gerbang Bunga');
+        } else if (target === 'cinema') {
+          if (!state.boxOpened) openMemoryBox();
+          camera.position.set(0, 1.75, -16.0);
+          showToast('Ruang Imersif / Bioskop');
+        }
+      });
+    });
+
+    // Tombol prompt kontekstual bawah
+    const actionPrompt = document.getElementById('action-prompt');
+    actionPrompt.addEventListener('click', () => {
+      const mode = actionPrompt.dataset.mode;
+      if (mode === 'box') openMemoryBox();
+      else if (mode === 'seat') sitDownCinema();
+      else if (mode === 'bouquet') openBouquetModal();
+    });
+
+    // Tombol Masuk Museum (Welcome Overlay)
+    document.getElementById('btn-enter').addEventListener('click', () => {
+      const ov = document.getElementById('welcome-overlay');
+      ov.style.opacity = '0';
+      setTimeout(() => ov.remove(), 700);
+      MusicPlayer.start();
+      showBanner('Selamat datang di Museum Digital Kita ♡', 4000);
+    });
+
+    /**
+     * =========================================================================
+     * GAME / ANIMATION LOOP
+     * =========================================================================
+     */
+    let prevTime = performance.now();
+
+    // ===== Pameran: teddy silver & artefak hati =====
+    const exhibits = [];
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x8a6f68);
+    [[0,6,0,0xffffff],[-6,2,2,0xffe2c4],[6,1,-2,0xf3c6d0]].forEach(([x,y,z,c]) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 12), new THREE.MeshBasicMaterial({ color: c }));
+      p.position.set(x, y, z); envScene.add(p);
+    });
+    const envMap = new THREE.PMREMGenerator(renderer).fromScene(envScene, 0.04).texture;
+    const mat = (color, metalness, roughness) => new THREE.MeshStandardMaterial({ color, metalness, roughness, envMap });
+    const silver = mat(0xe8e8ee, 1, 0.18), marble = mat(0xf3ece2, 0.05, 0.25), rose = mat(0xc98b96, 0.1, 0.5), dark = mat(0x2b2024, 0.2, 0.3), leaf = mat(0x6f8a68, 0, 0.7);
+    function ball(g, m, r, x, y, z, sx = 1, sy = 1, sz = 1) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 18), m);
+      b.position.set(x, y, z); b.scale.set(sx, sy, sz); g.add(b); return b;
+    }
+    function exhibit(x, z, info) {
+      const g = new THREE.Group(); g.position.set(x, 0, z);
+      g.rotation.y = x < 0 ? 0.9 : -0.9; g.userData.info = info;
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.85, 32), marble);
+      ped.position.y = 0.425; g.add(ped);
+      const art = new THREE.Group(); art.position.y = 0.85; g.add(art);
+      const light = new THREE.PointLight(0xfff0d8, 0.7, 4); light.position.set(0, 2.6, 0.6); g.add(light);
+      scene.add(g); exhibits.push(g); return art;
+    }
+    // Teddy (ganti isi grup ini jika sudah punya model GLB)
+    const teddy = exhibit(-1.9, -3, [CONFIG.teddy.title, "Silver sculpture", CONFIG.teddy.message + " " + CONFIG.teddy.personal]);
+    ball(teddy, silver, .28, 0, .32, 0, 1, 1.15, .9);
+    ball(teddy, silver, .23, 0, .76, 0);
+    ball(teddy, silver, .1, 0, .71, .2, 1, .8, .8);
+    ball(teddy, dark, .03, 0, .74, .29);
+    [-1, 1].forEach(k => {
+      ball(teddy, silver, .09, .18*k, .96, 0, 1, 1, .6);
+      ball(teddy, dark, .022, .08*k, .82, .21);
+      ball(teddy, silver, .1, .23*k, .42, .14, 1, 1, 1.6);
+      ball(teddy, silver, .13, .19*k, .1, .2, 1, .8, 1.5);
+      ball(teddy, rose, .07, .08*k, .55, .2, 1.3, .8, .5);
+    });
+    const tulips = new THREE.Group(); tulips.position.set(0, .4, .34); teddy.add(tulips);
+    [-.11, 0, .11].forEach((x, i) => {
+      const y = i === 1 ? .2 : .15;
+      ball(tulips, leaf, .012, x*.6, y/2, 0, 1, y/.024, 1);
+      ball(tulips, rose, .055, x, y + .03, 0, .85, 1.3, .85);
+    });
+    // Artefak hati
+    const heartArt = exhibit(1.9, 2, [CONFIG.artifact.title, CONFIG.artifact.date, CONFIG.artifact.story]);
+    const hs = new THREE.Shape();
+    hs.moveTo(0, -.28); hs.bezierCurveTo(-.5, .05, -.25, .4, 0, .16); hs.bezierCurveTo(.25, .4, .5, .05, 0, -.28);
+    const heart = new THREE.Mesh(new THREE.ExtrudeGeometry(hs, { depth: .08, bevelSize: .03, bevelThickness: .03 }), mat(0xd9b676, 1, .22));
+    heart.position.y = .45; heartArt.add(heart);
+
+    // ===== Video bioskop =====
+    const video = document.createElement('video');
+    video.playsInline = true;
+    video.style.cssText = 'display:none;position:fixed;left:4%;top:12%;width:92%;height:52%;object-fit:contain;background:#000;z-index:20;pointer-events:none';
+    document.body.appendChild(video);
+    const vol = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: .05, value: .8 });
+    vol.setAttribute('aria-label', 'Volume video');
+    vol.oninput = () => video.volume = +vol.value;
+    video.volume = .8;
+    document.getElementById('cinema-ui').appendChild(vol);
+    let videoChapter = -1;
+    const videoOn = () => state.isSeated && videoChapter === state.chapter;
+    function stopVideo() { video.pause(); video.style.display = 'none'; videoChapter = -1; }
+    function syncVideo() {
+      const src = state.isSeated && CONFIG.videos[state.chapter];
+      if (!src) return stopVideo();
+      if (videoChapter !== state.chapter) { videoChapter = state.chapter; video.src = src; video.style.display = 'block'; }
+      state.cinemaPlaying ? video.play().catch(() => {}) : video.pause();
+    }
+    video.onended = () => document.getElementById('btn-next').click();
+    video.onerror = () => { if (videoChapter >= 0) { video.style.display = 'none'; videoChapter = -1; showToast('Video tidak bisa diputar. Cek path di CONFIG.'); } };
+    function updateExhibits(t) {
+      teddy.position.y = .85 + Math.sin(t * .0015) * .012;
+      tulips.rotation.z = Math.sin(t * .0021) * .06;
+      heart.rotation.y = t * .0006;
+      if (videoOn() && video.duration) document.getElementById('cinema-progress').style.width = (100 * video.currentTime / video.duration) + '%';
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(now - prevTime, 50);
+      prevTime = now;
+
+      // Gerakan pemain jika tidak sedang duduk
+      if (!state.isSeated) {
+        let f = state.moveForward;
+        let r = state.moveRight;
+        if (keys['KeyW'] || keys['ArrowUp']) f += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) f -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) r += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) r -= 1;
+
+        const speed = 0.0046 * dt;
+        const forwardVec = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        const rightVec = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+        camera.position.addScaledVector(forwardVec, f * speed);
+        camera.position.addScaledVector(rightVec, r * speed);
+
+        // Batas area lorong & ruang imersif
+        if (camera.position.x > 20) { clampArtRoom(); } else {
+        const maxZ = 13.4;
+        const minZ = state.boxOpened ? -25.8 : -8.5;
+        camera.position.z = Math.max(minZ, Math.min(maxZ, camera.position.z));
+
+        const maxX = camera.position.z < -12.6 ? 5.6 : 2.7;
+        camera.position.x = Math.max(-maxX, Math.min(maxX, camera.position.x));
+        }
+        camera.position.y = 1.75;
+      } else {
+        // Putar progress slide bioskop otomatis
+        if (state.cinemaPlaying && state.chapter < 3 && !videoOn()) {
+          state.chapterTimer += dt;
+          const pct = Math.min(100, (state.chapterTimer / state.chapterDuration) * 100);
+          document.getElementById('cinema-progress').style.width = pct + '%';
+          if (state.chapterTimer >= state.chapterDuration) {
+            state.chapter++;
+            state.chapterTimer = 0;
+            renderCinemaSlide(state.chapter);
+            updateCinemaUI();
+          }
+        }
+      }
+
+      // Terapkan rotasi kamera
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+
+      // Animasi Kotak Kenangan & Pintu Ganda
+      if (state.boxOpened) {
+        if (giftLid.position.y < 1.15) giftLid.position.y += 0.02;
+        if (giftLid.rotation.x > -0.7) giftLid.rotation.x -= 0.025;
+        if (giftHeart.position.y < 1.05) giftHeart.position.y += 0.015;
+        giftHeart.rotation.y += 0.025;
+
+        if (state.doorProgress < 1) {
+          state.doorProgress = Math.min(1, state.doorProgress + 0.012);
+          doorLeft.position.x = -0.62 - state.doorProgress * 1.15;
+          doorRight.position.x = 0.62 + state.doorProgress * 1.15;
+        }
+      }
+
+      // Animasi kelopak bunga melayang
+      petals.forEach(p => {
+        p.position.y -= p.userData.speed;
+        p.position.x += Math.sin(now * 0.001 + p.userData.drift) * 0.003;
+        p.rotation.x += 0.01;
+        p.rotation.z += 0.012;
+        if (p.position.y < 0.04) p.position.y = 4.9;
+      });
+
+      // Animasi buket melayang
+      if (bouquet3D.visible) {
+        bouquet3D.rotation.y += 0.01;
+        bouquet3D.position.y = 2.05 + Math.sin(now * 0.0025) * 0.08;
+      }
+
+      // Prompt Kontekstual Otomatis berdasarkan jarak
+      const distBox = camera.position.distanceTo(new THREE.Vector3(0, 1.5, -10.3));
+      const distSeat = camera.position.distanceTo(new THREE.Vector3(0, 1.5, -20.2));
+
+      if (state.isSeated && state.chapter === 3) {
+        actionPrompt.textContent = 'Ketuk untuk membuka buket bunga ♡';
+        actionPrompt.dataset.mode = 'bouquet';
+        actionPrompt.classList.remove('hidden');
+      } else if (!state.isSeated && !state.boxOpened && distBox < 4.5) {
+        actionPrompt.textContent = 'Buka Kotak Kenangan 🎁';
+        actionPrompt.dataset.mode = 'box';
+        actionPrompt.classList.remove('hidden');
+      } else if (!state.isSeated && state.boxOpened && distSeat < 4.5) {
+        actionPrompt.textContent = 'Duduk di sini ♡';
+        actionPrompt.dataset.mode = 'seat';
+        actionPrompt.classList.remove('hidden');
+      } else {
+        actionPrompt.classList.add('hidden');
+      }
+
+      updateExhibits(performance.now());
+      renderer.render(scene, camera);
+    }
+
+    // Responsif Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Mulai render loop setelah window load
+    window.onload = () => {
+      animate();
+    };
+  </script>
+<script src="rooms/art-of-eva.js"></script>
+<script src="rooms/stars.js"></script>
+</body>
+</html>
